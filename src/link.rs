@@ -67,6 +67,12 @@ pub fn liked_songs_uri(user_id: &str) -> String {
 /// without a locale segment (`/intl-de/`), a query string, or the old
 /// `/user/NAME/playlist/ID` shape.
 pub fn parse(text: &str) -> Option<String> {
+    if let Some(query) = play_search_query(text) {
+        return Some(format!(
+            "spotify:playsearch:{}",
+            percent_encoding::utf8_percent_encode(&query, percent_encoding::NON_ALPHANUMERIC)
+        ));
+    }
     if let Some(query) = search_query(text) {
         return Some(format!(
             "spotify:search:{}",
@@ -114,6 +120,32 @@ pub fn parse(text: &str) -> Option<String> {
         return None;
     }
     Some(format!("spotify:{kind}:{id}"))
+}
+
+/// Decodes a `spotify:playsearch:<query>` link so an external caller can
+/// search Spotify and immediately play the best matching track.
+pub fn play_search_query(text: &str) -> Option<String> {
+    let text = text.trim();
+    let encoded = if text.starts_with("spotify:") && !text.starts_with("spotify://") {
+        let (kind, query) = text.strip_prefix("spotify:")?.split_once(':')?;
+        if !kind.eq_ignore_ascii_case("playsearch") {
+            return None;
+        }
+        query
+    } else {
+        let rest = text.strip_prefix("spotify://")?;
+        let path = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
+        let (kind, query) = path.split_once('/')?;
+        if !kind.eq_ignore_ascii_case("playsearch") {
+            return None;
+        }
+        query
+    };
+    let query = percent_encoding::percent_decode_str(encoded)
+        .decode_utf8()
+        .ok()?;
+    let query = query.trim();
+    (!query.is_empty() && !query.chars().any(char::is_control)).then(|| query.to_owned())
 }
 
 /// Decodes a search link once. A path's `+` is literal, not a form-encoded

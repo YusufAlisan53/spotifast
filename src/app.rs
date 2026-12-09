@@ -10628,6 +10628,14 @@ impl App {
         if self.user.is_none() {
             return;
         }
+        if let Some(query) = crate::link::play_search_query(&uri) {
+            self.pending_link = None;
+            self.actions.push(Action::PlaySearch {
+                kind: "track".to_owned(),
+                query,
+            });
+            return;
+        }
         if let Some(query) = crate::link::search_query(&uri) {
             self.pending_link = None;
             self.actions.push(Action::Search(query));
