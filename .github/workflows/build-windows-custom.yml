@@ -1,0 +1,43 @@
+name: Build Windows Custom
+
+on:
+  push:
+    branches: ["youtube-link"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  CMAKE_GENERATOR: Ninja
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: rustup target add x86_64-pc-windows-msvc
+      - name: GLEW for libprojectM
+        run: vcpkg install glew:x64-windows-static
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build Spotifast (x86_64-pc-windows-msvc)
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Verify standalone Windows runtime
+        shell: pwsh
+        run: |
+          $binary = "target\x86_64-pc-windows-msvc\release\spotifast.exe"
+          $imports = & dumpbin /dependents $binary | Out-String
+          $runtime = $imports | Select-String -Pattern 'MSVCP[0-9_]*\.dll|VCRUNTIME[0-9_]*\.dll'
+          if ($runtime) { throw "Spotifast imports an MSVC runtime:`n$runtime" }
+          $version = (& $binary --version | Out-String).Trim()
+          Write-Host "Built version: $version"
+      - name: Upload spotifast.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: spotifast-windows-x64
+          path: target/x86_64-pc-windows-msvc/release/spotifast.exe
+          if-no-files-found: error
